@@ -1,0 +1,214 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Gerador de Assinatura Nexu</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; min-height: 100vh; background: #f5f1e8; color: #142033; font-family: Arial, Helvetica, sans-serif; }
+    .page { width: min(1040px, calc(100vw - 32px)); margin: 30px auto; display: grid; gap: 18px; }
+    .preview-shell { overflow-x: auto; padding: 18px 0 8px; }
+    canvas { display: block; width: 860px; height: 250px; border-radius: 18px; box-shadow: 0 12px 30px rgba(0, 25, 73, .16); }
+    .editor { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; padding: 16px; background: #fff; border: 1px solid #e2dbce; border-radius: 8px; }
+    label { display: grid; gap: 6px; color: #475569; font-size: 12px; font-weight: 700; }
+    input { width: 100%; border: 1px solid #d6d3cb; border-radius: 6px; padding: 10px 11px; font: 14px Arial, Helvetica, sans-serif; color: #102033; }
+    .actions { grid-column: 1 / -1; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+    button { border: 0; border-radius: 6px; min-height: 38px; padding: 10px 14px; background: #001949; color: #fff; font: 700 13px Arial, Helvetica, sans-serif; cursor: pointer; }
+    .status { color: #526072; font-size: 13px; }
+    .notes { color: #465365; font-size: 14px; line-height: 1.55; margin: 0; }
+    @media (max-width: 760px) { .page { width: min(100vw - 20px, 1040px); margin: 18px auto; } .editor { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <main class="page">
+    <section class="preview-shell" aria-label="Previa da assinatura">
+      <canvas id="signatureCanvas" width="860" height="250"></canvas>
+    </section>
+
+    <section class="editor">
+      <label>Nome <input id="nameInput" value="Leticia Paola Barzon Oliveira" autocomplete="name"></label>
+      <label>Funcao <input id="roleInput" value="Projetos"></label>
+      <label>Telefone <input id="phoneInput" value="(11) 98729-1331" inputmode="tel"></label>
+      <label>URL base dos assets <input id="baseInput" value="assets"></label>
+      <div class="actions">
+        <button type="button" id="copyBtn">Copiar para Gmail</button>
+        <span class="status" id="status"></span>
+      </div>
+    </section>
+
+    <p class="notes">
+      Layout definitivo em 860 x 250 px, usando o desenho aprovado e fatias clicaveis para Gmail.
+    </p>
+  </main>
+
+  <script>
+    const W = 860;
+    const H = 250;
+    const links = {
+      site: "https://www.nexuconsultoria.com.br",
+      maps: "https://www.google.com/maps/search/?api=1&query=Avenida%20Sagit%C3%A1rio%20138%20Sala%20401%20Torre%20London%20Condom%C3%ADnio%20Alpha%20Square%20Alphaville%20Barueri%20SP",
+      linkedin: "https://www.linkedin.com/company/nexu-consultoria/posts/?feedView=all",
+      instagram: "https://www.instagram.com/nexuconsultoria/",
+      facebook: "https://www.facebook.com/nexuconsultoria/?locale=pt_BR"
+    };
+
+    const canvas = document.querySelector("#signatureCanvas");
+    const ctx = canvas.getContext("2d");
+    const nameInput = document.querySelector("#nameInput");
+    const roleInput = document.querySelector("#roleInput");
+    const phoneInput = document.querySelector("#phoneInput");
+    const baseInput = document.querySelector("#baseInput");
+    const status = document.querySelector("#status");
+    const cache = new Map();
+
+    function basePath() {
+      return baseInput.value.replace(/\/$/, "");
+    }
+
+    function asset(path) {
+      return `${basePath()}/${path}`;
+    }
+
+    function phoneDigits(value) {
+      const digits = String(value).replace(/\D/g, "");
+      return digits.startsWith("55") ? digits : `55${digits}`;
+    }
+
+    function splitName(value) {
+      const words = String(value).trim().split(/\s+/).filter(Boolean);
+      if (words.length <= 2) return [words.join(" ") || "Nome Sobrenome", ""];
+      const mid = Math.ceil(words.length / 2);
+      return [words.slice(0, mid).join(" "), words.slice(mid).join(" ")];
+    }
+
+    function loadImage(src) {
+      if (cache.has(src)) return cache.get(src);
+      const promise = new Promise((resolve, reject) => {
+        const img = new Image();
+        img.crossOrigin = "anonymous";
+        img.onload = () => resolve(img);
+        img.onerror = reject;
+        img.src = src;
+      });
+      cache.set(src, promise);
+      return promise;
+    }
+
+    function drawSpacedText(text, x, y, spacing) {
+      for (const ch of text) {
+        ctx.fillText(ch, x, y);
+        x += ctx.measureText(ch).width + spacing;
+      }
+    }
+
+    async function renderSignature() {
+      const [bg, mark, word, phoneIcon, siteIcon, locIcon, linkedin, instagram, facebook] = await Promise.all([
+        loadImage(asset("fundo-limpo-860x250.png")),
+        loadImage(asset("nexu-n-dourado.png")),
+        loadImage(asset("nexu-wordmark.png")),
+        loadImage(asset("whatsapp.png")),
+        loadImage(asset("site.png")),
+        loadImage(asset("localizacao.png")),
+        loadImage(asset("linkedin.png")),
+        loadImage(asset("instagram.png")),
+        loadImage(asset("facebook.png"))
+      ]);
+
+      ctx.clearRect(0, 0, W, H);
+      ctx.drawImage(bg, 0, 0, W, H);
+      ctx.drawImage(mark, 66, 65, 120, 120);
+      ctx.fillStyle = "#FFD467";
+      ctx.fillRect(232, 52, 2, 146);
+
+      const [line1, line2] = splitName(nameInput.value);
+      ctx.fillStyle = "#FFFFFF";
+      ctx.font = "800 25px 'Segoe UI', Arial, sans-serif";
+      ctx.fillText(line1, 268, 104);
+      if (line2) ctx.fillText(line2, 268, 133);
+      ctx.fillStyle = "#FFD467";
+      ctx.font = "700 11px 'Segoe UI', Arial, sans-serif";
+      drawSpacedText((roleInput.value || "Cargo").toUpperCase(), 268, 159, 3);
+
+      ctx.fillStyle = "#FFFFFF";
+      ctx.font = "13px Arial, Helvetica, sans-serif";
+      ctx.drawImage(phoneIcon, 540, 68, 17, 17);
+      ctx.fillText(phoneInput.value || "(11) 00000-0000", 566, 82);
+      ctx.drawImage(siteIcon, 540, 98, 17, 17);
+      ctx.fillText("www.nexuconsultoria.com.br", 566, 112);
+      ctx.drawImage(locIcon, 540, 128, 17, 17);
+      ctx.fillText("Alphaville, Barueri - SP", 566, 142);
+
+      ctx.drawImage(linkedin, 540, 162, 20, 20);
+      ctx.drawImage(instagram, 576, 162, 20, 20);
+      ctx.drawImage(facebook, 612, 162, 20, 20);
+      ctx.drawImage(word, 714, 180, 120, 50);
+    }
+
+    function sliceDataUrl(x, y, w, h) {
+      const c = document.createElement("canvas");
+      c.width = w;
+      c.height = h;
+      c.getContext("2d").drawImage(canvas, x, y, w, h, 0, 0, w, h);
+      return c.toDataURL("image/png");
+    }
+
+    function imgCell(x, y, w, h, href = "") {
+      const img = `<img src="${asset(`slices/slice-${x}-${y}-${w}-${h}.png`)}" width="${w}" height="${h}" alt="" style="display:block;width:${w}px;height:${h}px;border:0;margin:0;padding:0;">`;
+      const content = href ? `<a href="${href}" target="_blank" rel="noopener noreferrer" style="display:block;text-decoration:none;border:0;">${img}</a>` : img;
+      return `<td width="${w}" height="${h}" style="width:${w}px;height:${h}px;padding:0;margin:0;font-size:0;line-height:0;border:0;">${content}</td>`;
+    }
+
+    function slicedHtml() {
+      const wa = `https://wa.me/${phoneDigits(phoneInput.value || "5511000000000")}`;
+      return `<table role="presentation" width="860" height="250" cellpadding="0" cellspacing="0" border="0" style="width:860px;height:250px;border-collapse:collapse;border-spacing:0;margin:0;padding:0;border:0;">
+  <tr>${imgCell(0, 0, 530, 58)}${imgCell(530, 0, 46, 58)}${imgCell(576, 0, 36, 58)}${imgCell(612, 0, 36, 58)}${imgCell(648, 0, 56, 58)}${imgCell(704, 0, 156, 58)}</tr>
+  <tr>${imgCell(0, 58, 530, 30)}${imgCell(530, 58, 46, 30, wa)}${imgCell(576, 58, 36, 30, wa)}${imgCell(612, 58, 36, 30, wa)}${imgCell(648, 58, 56, 30, wa)}${imgCell(704, 58, 156, 30)}</tr>
+  <tr>${imgCell(0, 88, 530, 30)}${imgCell(530, 88, 46, 30, links.site)}${imgCell(576, 88, 36, 30, links.site)}${imgCell(612, 88, 36, 30, links.site)}${imgCell(648, 88, 56, 30, links.site)}${imgCell(704, 88, 156, 30)}</tr>
+  <tr>${imgCell(0, 118, 530, 34)}${imgCell(530, 118, 46, 34, links.maps)}${imgCell(576, 118, 36, 34, links.maps)}${imgCell(612, 118, 36, 34, links.maps)}${imgCell(648, 118, 56, 34, links.maps)}${imgCell(704, 118, 156, 34)}</tr>
+  <tr>${imgCell(0, 152, 530, 38)}${imgCell(530, 152, 46, 38, links.linkedin)}${imgCell(576, 152, 36, 38, links.instagram)}${imgCell(612, 152, 36, 38, links.facebook)}${imgCell(648, 152, 56, 38)}${imgCell(704, 152, 156, 38, links.site)}</tr>
+  <tr>${imgCell(0, 190, 530, 60)}${imgCell(530, 190, 46, 60)}${imgCell(576, 190, 36, 60)}${imgCell(612, 190, 36, 60)}${imgCell(648, 190, 56, 60)}${imgCell(704, 190, 156, 60, links.site)}</tr>
+</table>`;
+    }
+
+    async function updatePreview() {
+      try {
+        await renderSignature();
+      } catch (error) {
+        status.textContent = "Nao foi possivel carregar algum asset. Confira a URL base.";
+      }
+    }
+
+    async function copyForGmail() {
+      await renderSignature();
+      const html = slicedHtml();
+      if (window.ClipboardItem && navigator.clipboard && navigator.clipboard.write) {
+        await navigator.clipboard.write([new ClipboardItem({
+          "text/html": new Blob([html], { type: "text/html" }),
+          "text/plain": new Blob(["Assinatura Nexu"], { type: "text/plain" })
+        })]);
+      } else {
+        const holder = document.createElement("div");
+        holder.innerHTML = html;
+        holder.style.position = "fixed";
+        holder.style.left = "-9999px";
+        document.body.appendChild(holder);
+        const range = document.createRange();
+        range.selectNodeContents(holder);
+        const selection = window.getSelection();
+        selection.removeAllRanges();
+        selection.addRange(range);
+        document.execCommand("copy");
+        selection.removeAllRanges();
+        holder.remove();
+      }
+      status.textContent = "Assinatura copiada. Cole no Gmail com Ctrl+V.";
+      window.setTimeout(() => { status.textContent = ""; }, 3500);
+    }
+
+    [nameInput, roleInput, phoneInput, baseInput].forEach((input) => input.addEventListener("input", updatePreview));
+    document.querySelector("#copyBtn").addEventListener("click", copyForGmail);
+    updatePreview();
+  </script>
+</body>
+</html>
